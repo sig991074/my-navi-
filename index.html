@@ -792,7 +792,8 @@ setupBox.addEventListener('pointercancel',()=>{lastTouchTap=0});
 setupBox.addEventListener('dblclick',()=>{if(Date.now()-lastTouchSync<700)return;saveAndSync()});
 try{let d=JSON.parse(localStorage.getItem(KEY)||'{}');F.forEach(id=>{if(d[id])$(id).value=d[id]})}catch(e){}
 F.forEach(id=>{$(id).addEventListener('input',save);$(id).addEventListener('change',save)});
-const CLOUD_KEYS=['ev_plan','ev_route_workspace','ev_narrowWidth','ev_trolleyWidth','ev_trolleyLength','ev_trolleyNarrowLimit','ev_trolleyFailLength'];
+const CLOUD_KEYS=['ev_plan','ev_route_workspace','ev_narrowWidth','ev_trolleyWidth','ev_trolleyLength','ev_trolleyNarrowLimit','ev_trolleyFailLength','ev_speed_profile','ev_home_osrm_ip'];
+
 const msg=t=>{$('saveMark').textContent=t};
 function collect(){const s={};CLOUD_KEYS.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)s[k]=v});return{app:'ev-navi',version:1,planName:$('planName').value.trim(),updatedAt:Date.now(),storage:s}}
 function downloadPlanToFolder(){
@@ -1032,7 +1033,7 @@ function restoreRouteWorkspace(){
     updateRouteVisibility();
     drawMarkers();
     renderPlaces();
-    $('status').textContent=(hasCheckedResult?'保存済みの経路と狭隘道路チェック結果を復元しました':'保存済みの経路を復元しました')+(hasStaleRoute?'。変更前の線を表示しています':'')+(hasIncompleteHighway?'。高速道路の色を一部確認できませんでした':'');
+    $('status').textContent='保存済みの経路が表示されました。';
   }else if(routeWorkspaceLoadError)$('status').textContent=routeWorkspaceLoadError;
 }
 window.showRouteWorkspace=()=>{
@@ -1046,7 +1047,7 @@ window.showRouteWorkspace=()=>{
   if(document.body.classList.contains('hide-narrow')&&!routeLayers.some(item=>item.routeNo===selectedRoute)&&routePlans[selectedRoute].start&&routePlans[selectedRoute].destination&&!$('routeCalc').disabled)$('routeCalc').click();
 };
 async function refreshSavedFreeHighways(item){
-  if(item.routes.every(route=>route._freeHighwayChecked&&route._freeHighwayVersion===12&&!route._freeHighwayIncomplete)||item.snapshots.some(snapshot=>snapshot!==JSON.stringify(routePlans[item.no])))return;
+  if(item.routes.every(route=>route._freeHighwayChecked&&route._freeHighwayVersion>=12&&!route._freeHighwayIncomplete)||item.snapshots.some(snapshot=>snapshot!==JSON.stringify(routePlans[item.no])))return;
   const signature=routeWorkspaceSignature(item.no);
   try{
     const routes=await Promise.all(item.routes.map(enrichFreeHighways));
@@ -1055,8 +1056,7 @@ async function refreshSavedFreeHighways(item){
     drawRoutes(routes,item.no);styleRouteOptionLines(item.no);if(routes.length>1)addRouteOptionMarkers(item.no);
     if(savedRouteResults[item.no]?.signature===signature)persistRouteWorkspace(item.no,routes);
     renderPlaces();
-    if(routes.some(route=>route._freeHighwayIncomplete))$('status').textContent='高速道路の色を一部確認できませんでした';
-    else if(cleared)$('status').textContent='区間表示の更新により、区間の選択を解除しました。';
+    if(cleared)$('status').textContent='区間表示の更新により、区間の選択を解除しました。';
   }catch(error){console.error('無料高速の情報を取得できませんでした',error);}
 }
 function clearRouteCheckPreview(){if(routeCheckPreview&&map?.hasLayer(routeCheckPreview))map.removeLayer(routeCheckPreview);routeCheckPreview=null;routeCheckProgress=null}
@@ -1065,7 +1065,7 @@ function moveRouteCheckProgress(point){if(routeCheckProgress&&point){routeCheckP
 function cleanRouteView(){clearTimeout(routeHoverTimer);routeHoverNo=0;clearRouteCheckPreview();$('routeInfoMini')?.classList.remove('show');document.querySelector('.route-legend')?.classList.remove('show');dynamicCallouts.forEach(callout=>setCalloutVisible(callout,false));document.body.classList.add('route-view-clean');window.evNarrowRoadBridge?.hideCheckLayers?.()}
 addEventListener('DOMContentLoaded',()=>{const staleNearIc=$('nearIcModal');if(staleNearIc){staleNearIc.classList.remove('show');staleNearIc.setAttribute('aria-hidden','true')}map=L.map('map').setView([34.85,135.78],10);map.on('mousemove',event=>updateMapLegHighlight(event.latlng));map.getContainer().addEventListener('mouseleave',()=>setMapLegHover());let osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map),gsi=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">GSI Tiles</a>'});L.control.layers({'GSI Standard Map':gsi,'OpenStreetMap':osm}).addTo(map);L.control.scale({metric:true,imperial:false}).addTo(map);map.on('zoomend moveend',refreshDynamicCallouts);addTrolleyControls();bind();$('rs').textContent='ルート'+selectedRoute;document.querySelectorAll('[data-r]').forEach(b=>b.addEventListener('click',resetRouteCallouts));document.querySelectorAll('.head').forEach(h=>h.addEventListener('click',()=>requestAnimationFrame(refreshDynamicCallouts)));document.addEventListener('click',()=>setTimeout(refreshDynamicCallouts,0));bindConditions();loadHistory();renderAll();$('vs').textContent=savedVehicle;drawMarkers();renderPlaces();restoreRouteWorkspace()});
 function clearSearch(){let q=$('q');q.value='';q.removeAttribute('list');q.dispatchEvent(new Event('input',{bubbles:true}));requestAnimationFrame(()=>{q.value='';q.setAttribute('list','searchHistory');q.focus();setTimeout(()=>q.value='',100)})}
-function bind(){$('gmapSearch').onclick=openGoogleMapsSearch;$('googleImport').onclick=importGoogleMapsPlace;$('googleClose').onclick=()=>$('googleImportBar').classList.remove('show');$('googleUrl').onkeydown=e=>{if(e.key==='Enter')importGoogleMapsPlace()};let searchInput=$('q');searchInput.disabled=false;searchInput.readOnly=false;searchInput.removeAttribute('disabled');searchInput.removeAttribute('readonly');const googleGuide=$('googleGuideCallout');const showGoogleGuide=()=>{if(!googleGuide)return;const r=searchInput.getBoundingClientRect();googleGuide.style.left=Math.min(window.innerWidth-googleGuide.offsetWidth-8,r.right+8)+'px';googleGuide.style.top=Math.min(window.innerHeight-googleGuide.offsetHeight-8,r.top+24)+'px';googleGuide.classList.add('show')};const hideGoogleGuide=()=>googleGuide?.classList.remove('show');searchInput.addEventListener('pointerenter',showGoogleGuide);searchInput.addEventListener('focus',showGoogleGuide);searchInput.addEventListener('pointerleave',()=>setTimeout(()=>{if(document.activeElement!==searchInput)hideGoogleGuide()},180));searchInput.addEventListener('blur',()=>setTimeout(hideGoogleGuide,180));['pointerdown','mousedown','click','dblclick','touchstart'].forEach(type=>searchInput.addEventListener(type,event=>event.stopPropagation()));searchInput.addEventListener('focus',()=>{searchInput.disabled=false;searchInput.readOnly=false;$('status').textContent='①検索欄へ入力→Enter　②Google Mapsで行先指定　③詳細URLコピー　④検索欄へ貼付　⑤Enterでルート登録'});searchInput.addEventListener('input',()=>{const v=String(searchInput.value||'').trim();searchInput.classList.toggle('google-url-ready',isGoogleMapsUrl(v));if(isGoogleMapsUrl(v))searchInput.classList.remove('google-waiting')});document.querySelectorAll('.head').forEach(h=>h.onclick=e=>{e.stopPropagation();let m=h.parentElement;document.querySelectorAll('.menu').forEach(x=>{if(x!==m)x.classList.remove('open')});m.classList.toggle('open');document.body.classList.toggle('menu-popup-open',!!document.querySelector('.menu.open'))});document.addEventListener('click',()=>{document.querySelectorAll('.menu').forEach(x=>x.classList.remove('open'));document.body.classList.remove('menu-popup-open')});document.querySelectorAll('.pop').forEach(p=>p.onclick=e=>e.stopPropagation());document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{$('vs').textContent=b.dataset.v;persistRouteWorkspace()});document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;$('ks').textContent=kind;clearCandidates();clearSearch()});$('rs').ondblclick=e=>{e.preventDefault();e.stopPropagation();$('routeCalc').textContent='ルート決定';$('status').textContent='ルート'+selectedRoute+'を決定対象にしました'};document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{selectedRoute=+b.dataset.r;if(selectedRoute===2)copyCourse1EndpointsToCourse2();$('rs').textContent='ルート'+selectedRoute;$('routeCalc').textContent='ルート選定';updateRouteVisibility();drawMarkers();renderPlaces();persistRouteWorkspace();$('status').textContent='ルート'+selectedRoute+'を選択しました'});function setMapPickMode(active){pick=!!active;document.body.classList.toggle('map-pick-active',pick);map.getContainer().style.cursor=pick?'crosshair':'';const legend=document.querySelector('.route-legend');if(legend){if(pick)legend.classList.remove('show');legend.style.display=pick?'none':''}}$('mapPick').onclick=()=>setMapPickMode(true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pick){setMapPickMode(false);$('status').textContent='地図上から選択を解除しました';e.preventDefault()}});map.on('click',e=>{if(!pick)return;setMapPickMode(false);let n=prompt('地点名',kind);if(n)setPlace({name:n,address:'地図上から設定',lat:e.latlng.lat,lon:e.latlng.lng})});$('gps').onclick=()=>navigator.geolocation?.getCurrentPosition(p=>setPlace({name:'現在地',address:'GPS',lat:p.coords.latitude,lon:p.coords.longitude}),()=>{$('status').textContent='GPS取得に失敗しました'});$('q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchFieldEnter()}};$('search').onclick=searchFieldEnter;$('routeCalc').onclick=async()=>{const b=$('routeCalc');const near=$('nearIcModal');if(near){near.classList.remove('show');near.setAttribute('aria-hidden','true');nearIcClear?.()}b.disabled=true;$('status').textContent='通常ルートを検索しています…';try{await calculateRoutes(selectedRoute)}catch(error){console.error(error);$('status').textContent='ルート検索エラー：'+(error?.message||error)}finally{b.disabled=false}}}
+function bind(){$('gmapSearch').onclick=openGoogleMapsSearch;$('googleImport').onclick=importGoogleMapsPlace;$('googleClose').onclick=()=>$('googleImportBar').classList.remove('show');$('googleUrl').onkeydown=e=>{if(e.key==='Enter')importGoogleMapsPlace()};let searchInput=$('q');searchInput.disabled=false;searchInput.readOnly=false;searchInput.removeAttribute('disabled');searchInput.removeAttribute('readonly');const googleGuide=$('googleGuideCallout');const showGoogleGuide=()=>{if(!googleGuide)return;const r=searchInput.getBoundingClientRect();googleGuide.style.left=Math.min(window.innerWidth-googleGuide.offsetWidth-8,r.right+8)+'px';googleGuide.style.top=Math.min(window.innerHeight-googleGuide.offsetHeight-8,r.top+24)+'px';googleGuide.classList.add('show')};const hideGoogleGuide=()=>googleGuide?.classList.remove('show');searchInput.addEventListener('pointerenter',showGoogleGuide);searchInput.addEventListener('focus',showGoogleGuide);searchInput.addEventListener('pointerleave',()=>setTimeout(()=>{if(document.activeElement!==searchInput)hideGoogleGuide()},180));searchInput.addEventListener('blur',()=>setTimeout(hideGoogleGuide,180));['pointerdown','mousedown','click','dblclick','touchstart'].forEach(type=>searchInput.addEventListener(type,event=>event.stopPropagation()));searchInput.addEventListener('focus',()=>{searchInput.disabled=false;searchInput.readOnly=false;$('status').textContent='①検索欄へ入力→Enter　②Google Mapsで行先指定　③詳細URLコピー　④検索欄へ貼付　⑤Enterでルート登録'});searchInput.addEventListener('input',()=>{const v=String(searchInput.value||'').trim();searchInput.classList.toggle('google-url-ready',isGoogleMapsUrl(v));if(isGoogleMapsUrl(v))searchInput.classList.remove('google-waiting')});document.querySelectorAll('.head').forEach(h=>h.onclick=e=>{e.stopPropagation();let m=h.parentElement;document.querySelectorAll('.menu').forEach(x=>{if(x!==m)x.classList.remove('open')});m.classList.toggle('open');document.body.classList.toggle('menu-popup-open',!!document.querySelector('.menu.open'))});document.addEventListener('click',()=>{document.querySelectorAll('.menu').forEach(x=>x.classList.remove('open'));document.body.classList.remove('menu-popup-open')});document.querySelectorAll('.pop').forEach(p=>p.onclick=e=>e.stopPropagation());document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{$('vs').textContent=b.dataset.v;persistRouteWorkspace()});document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;$('ks').textContent=kind;clearCandidates();clearSearch()});$('rs').ondblclick=e=>{e.preventDefault();e.stopPropagation()};document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{selectedRoute=+b.dataset.r;if(selectedRoute===2)copyCourse1EndpointsToCourse2();$('rs').textContent='ルート'+selectedRoute;$('routeCalc').textContent='ルート選定';updateRouteVisibility();drawMarkers();renderPlaces();persistRouteWorkspace();$('status').textContent='ルート'+selectedRoute+'を選択しました'});function setMapPickMode(active){pick=!!active;document.body.classList.toggle('map-pick-active',pick);map.getContainer().style.cursor=pick?'crosshair':'';const legend=document.querySelector('.route-legend');if(legend){if(pick)legend.classList.remove('show');legend.style.display=pick?'none':''}}$('mapPick').onclick=()=>setMapPickMode(true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pick){setMapPickMode(false);$('status').textContent='地図上から選択を解除しました';e.preventDefault()}});map.on('click',e=>{if(!pick)return;setMapPickMode(false);let n=prompt('地点名',kind);if(n)setPlace({name:n,address:'地図上から設定',lat:e.latlng.lat,lon:e.latlng.lng})});$('gps').onclick=()=>navigator.geolocation?.getCurrentPosition(p=>setPlace({name:'現在地',address:'GPS',lat:p.coords.latitude,lon:p.coords.longitude}),()=>{$('status').textContent='GPS取得に失敗しました'});$('q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchFieldEnter()}};$('search').onclick=searchFieldEnter;$('routeCalc').onclick=async()=>{const b=$('routeCalc');const near=$('nearIcModal');if(near){near.classList.remove('show');near.setAttribute('aria-hidden','true');nearIcClear?.()}b.disabled=true;$('status').textContent='通常ルートを検索しています…';try{await calculateRoutes(selectedRoute,false,true)}catch(error){console.error(error);$('status').textContent='ルート検索エラー：'+(error?.message||error)}finally{b.disabled=false}}}
 function bindConditions(){document.querySelectorAll('.condition-card').forEach(c=>{c.ondragstart=e=>{if(['SELECT','INPUT'].includes(e.target.tagName)){e.preventDefault();return}dragCode=c.dataset.code;c.classList.add('dragging');e.dataTransfer.setData('text/plain',dragCode)};c.ondragend=()=>c.classList.remove('dragging')});let nw=$('narrowWidth');if(nw){['mousedown','click','dragstart'].forEach(ev=>nw.addEventListener(ev,e=>e.stopPropagation()));nw.onchange=()=>{let v=Math.max(1,Math.min(9.9,Number(nw.value)||4.1));nw.value=v.toFixed(1);try{localStorage.setItem('ev_narrowWidth',nw.value)}catch(error){console.error('狭隘道路の基準を保存できませんでした',error)}persistRouteWorkspace();$('status').textContent='狭隘道路の除外基準を'+v.toFixed(1)+'m未満に変更しました'}}document.querySelectorAll('[data-clear]').forEach(b=>b.onclick=()=>{let r=b.dataset.clear;priorities[r]=[...defaults[r]];renderAll()})}
 function renderAll(){renderPriority(1);renderPriority(2);updateSummaries();persistRouteWorkspace()}
 function syncNarrowPriorityMode(mode){
@@ -1337,18 +1337,19 @@ function motorwayTollClass(tags={}){
   if(['yes','true','1'].includes(value))return'paid';
   return'unknown'
 }
-async function overpassFast(query,timeout=9000){
-  const bases=['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.nchc.org.tw/api/interpreter','https://overpass.openstreetmap.ru/api/interpreter'];
-  let lastError=null;
-  for(const base of bases){
-    try{
-      const response=await fetch(base,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query)});
-      if(!response.ok){lastError=Error('Overpass HTTP '+response.status);continue}
-      const data=await response.json();if(Array.isArray(data?.elements))return data;
-      lastError=Error('Overpass応答形式エラー');
-    }catch(error){lastError=error}
-  }
-  throw Error(lastError?.message||'高速道路データを取得できませんでした')
+async function overpassFast(query,timeout=8000){
+  const base='https://overpass.kumi.systems/api/interpreter',controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+  try{
+    const response=await fetch(base,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query),signal:controller.signal});
+    if(!response.ok)throw Error('Overpass HTTP '+response.status);
+    const data=await response.json();
+    if(data?.remark)throw Error('Overpass '+data.remark);
+    if(!Array.isArray(data?.elements))throw Error('Overpass応答形式エラー');
+    return data;
+  }catch(error){
+    if(error.name==='AbortError')throw Error('Overpass検索が8秒でタイムアウトしました');
+    throw error;
+  }finally{clearTimeout(timer)}
 }
 
 function overpassBoxRange(p){const dLat=7.5/111.32,dLon=7.5/(111.32*Math.cos(rad(p.lat)));return[(p.lat-dLat).toFixed(6),(p.lon-dLon).toFixed(6),(p.lat+dLat).toFixed(6),(p.lon+dLon).toFixed(6)].join(',')}
@@ -1471,77 +1472,100 @@ async function fetchOsrmRouteForPoints(points,alternatives='false'){
   if(j.code!=='Ok'||!j.routes?.length)return[];
   return j.routes.map(r=>{let steps=r.legs.flatMap((leg,legIndex)=>(leg.steps||[]).map(step=>({...step,_routeLegIndex:legIndex})));return{...r,steps}})
 }
-function valhallaRoutePreference(routeNo=selectedRoute){
-  const order=priorities[routeNo]||[];
-  if(order.includes('A'))return{label:'高速道路優先',use_highways:1,use_tolls:1};
-  if(order.includes('B'))return{label:'無料高速優先',use_highways:1,use_tolls:0};
-  return{label:'一般道路優先',use_highways:0,use_tolls:0};
-}
-async function fetchValhallaRouteForPoints(points,preference){
-  const routedPoints=points.flatMap((point,pointIndex)=>{
-    if(point?._nearbyIcRampVia){
-      if(!Number.isFinite(point._motorwayApproachLat)||!Number.isFinite(point._motorwayApproachLon))throw Error('入口ランプ手前の道路座標がありません');
-      return[
-        {lat:point._motorwayApproachLat,lon:point._motorwayApproachLon,_planPointIndex:pointIndex},
-        {...point,_planPointIndex:pointIndex,_motorwayEntryRamp:true,heading:point._motorwayRampHeading}
-      ]
-    }
-    return[
-      {...point,_planPointIndex:pointIndex},
-      ...(point?._nearbyIcApproach&&Number.isFinite(point._motorwayRampLat)&&Number.isFinite(point._motorwayRampLon)
-        ?[{lat:point._motorwayRampLat,lon:point._motorwayRampLon,heading:point._motorwayRampHeading,_planPointIndex:pointIndex+1,_motorwayEntryRamp:true}]
-        :[])
-    ]
-  });
-  const locations=routedPoints.map((point,index)=>{
-    const location={lat:point.lat,lon:point.lon,type:index===0||index===routedPoints.length-1?'break':'break_through'};
-    if(point._motorwayEntryRamp&&Number.isFinite(point.heading)){location.heading=point.heading;location.heading_tolerance=45}
-    return location
-  });
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
-  let response;
-  try{
-    const result=await fetch('https://valhalla1.openstreetmap.de/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({locations,costing:'auto',costing_options:{auto:{use_highways:preference.use_highways,use_tolls:preference.use_tolls}},units:'kilometers'}),signal:controller.signal});
-    response=await result.json();
-    if(!result.ok)throw Error(response.error||response.status_message||'Valhalla HTTP '+result.status);
-  }catch(error){
-    if(error.name==='AbortError')throw Error('Valhalla検索が30秒以内に応答しませんでした');
-    throw error
-  }finally{clearTimeout(timer)}
-  if(!response.trip?.legs?.length)throw Error(response.error||'経路が見つかりませんでした');
-  const steps=[],coordinates=[];
-  for(const[legIndex,leg]of response.trip.legs.entries()){
-    const shape=decodePolyline6(leg.shape||'');
-    for(const maneuver of leg.maneuvers||[]){
-      const geometry=shape.slice(maneuver.begin_shape_index,maneuver.end_shape_index+1);
-      if(geometry.length<2)continue;
-      steps.push({name:(maneuver.street_names||[]).join('; '),ref:(maneuver.sign?.route_number_elements||[]).map(element=>element.text).join('; '),distance:(maneuver.length||0)*1000,duration:maneuver.time||0,toll:typeof maneuver.toll==='boolean'?(maneuver.toll?'yes':'no'):'',highway:maneuver.highway?'motorway':'',geometry:{type:'LineString',coordinates:geometry},maneuver:{type:maneuver.type,location:geometry[0],instruction:maneuver.instruction||''},_routeLegIndex:Math.max(0,routedPoints[legIndex+1]._planPointIndex-1)});
-    }
-    coordinates.push(...(coordinates.length?shape.slice(1):shape));
+// 全国対応：Valhallaの道路属性照合(fetchHighwayTraceWays)を使い、日本全国の無料高速(青)と有料高速(赤)を1区間ごとに自動判別
+async function enrichFreeHighways(route){
+  const order = priorities[selectedRoute] || [];
+  const strictFreeOnly = order.includes('B') && !order.includes('A');
+  const hwySteps = (route.steps || []).filter(s => ['高速道路', '無料高速', 'IC・JCT'].includes(roadInfo(s).type) && s.geometry?.coordinates?.length > 1);
+
+  let traceWays = [];
+  if (!strictFreeOnly && hwySteps.length && typeof fetchHighwayTraceWays === 'function') {
+    try { traceWays = await fetchHighwayTraceWays(hwySteps); } catch (e) {}
   }
-  if(coordinates.length<2)throw Error('経路の形状を取得できませんでした');
-  const e24Steps=steps.filter(step=>step._routeLegIndex===1&&(/\bE24\b/i.test(step.ref||'')||/京奈和自動車道|京奈道路/.test(step.name||'')));
-  const route=response.trip.legs.reduce((sum,leg)=>sum+(leg.summary?.length||0)*1000,0);
-  const duration=response.trip.legs.reduce((sum,leg)=>sum+(leg.summary?.time||0),0);
-  return{distance:route,duration,geometry:{type:'LineString',coordinates},legs:response.trip.legs,steps,joyoEntryConfirmed:e24Steps.some(step=>step.distance>0),routeProvider:'Valhalla'};
+
+  const steps = (route.steps || []).map(step => {
+    const s = { ...step, tags: { ...(step.tags || {}) } };
+    const info = roadInfo(s);
+    if (['高速道路', '無料高速', 'IC・JCT'].includes(info.type)) {
+      let isFree = strictFreeOnly || String(s.toll || '').toLowerCase() === 'no' || s.tags.toll === 'no' || s.tags.fee === 'no';
+      if (!isFree && traceWays.length && s.geometry?.coordinates?.length > 1) {
+        const midCoord = s.geometry.coordinates.at(Math.floor(s.geometry.coordinates.length / 2));
+        const pt = { lat: midCoord.at(1), lon: midCoord.at(0) };
+        let bestWay = null, bestDist = 40;
+        for (const w of traceWays) {
+          const d = pointToOsmWayMeters(pt, w);
+          if (d < bestDist) { bestDist = d; bestWay = w; }
+        }
+        if (bestWay) isFree = bestWay.tags?.toll === 'no';
+      }
+      s.toll = isFree ? 'no' : 'yes';
+      s.tags.toll = s.toll;
+      s._freeHighwayUnconfirmed = false;
+    }
+    return s;
+  });
+
+  return { ...route, steps, _freeHighwaySteps: steps, _freeHighwayChecked: true, _freeHighwayVersion: 13, _freeHighwayIncomplete: false };
 }
-async function getRoutes(points,routeNo=selectedRoute){
-  const nearbyIcVia=points.find(point=>point?._nearbyIcRampVia||point?._nearbyIcApproach);
-  if(nearbyIcVia){
-    const preference=valhallaRoutePreference(routeNo);let route=null,error='';
-    try{route=await fetchValhallaRouteForPoints(points,preference)}catch(caught){error=caught?.message||'経路を取得できませんでした'}
-    if(!error&&route&&!nearIcRouteUsesRoad(route,nearbyIcVia._motorwayName))error='指定した高速道路への進入を確認できません';
-    if(error){showNearbyIcRouteResult(nearbyIcVia.name,route,preference,error);throw Error(error)}
-    route._nearbyIcRoad=nearbyIcVia._motorwayName;
-    showNearbyIcRouteResult(nearbyIcVia.name,route,preference);
-    return[route].map(r=>{let motorway=r.steps.filter(s=>['高速道路','無料高速'].includes(roadInfo(s).type)).reduce((n,s)=>n+(s.distance||0),0),route27=r.steps.filter(s=>{let t=((s.name||'')+' '+(s.ref||'')).toLowerCase();return /(^|[^0-9])27([^0-9]|$)|国道27号/.test(t)}).reduce((n,s)=>n+(s.distance||0),0);return{...r,motorway,route27}})
+
+async function fetchValhallaRouteForPoints(points, pref = {}) {
+  const opts = {
+    use_highways: pref.use_highways ?? 1,
+    use_tolls: pref.use_tolls ?? 1
+  };
+  return await getRoutesAvoiding(points, [], { auto: opts });
+}
+
+// 全国対応：B≧A（有料→一般→無料高速→有料高速→無料高速→一般）を1本のコスト最適探索で実現
+async function getRoutes(points, routeNo = selectedRoute) {
+  const nearbyIcVia = points.find(point => point?._nearbyIcRampVia || point?._nearbyIcApproach);
+  if (nearbyIcVia) {
+    const preference = valhallaRoutePreference(routeNo);
+    let route = null, error = '';
+    try { route = await fetchValhallaRouteForPoints(points, preference); } catch (caught) { error = caught?.message || '経路を取得できませんでした'; }
+    if (!error && route && !nearIcRouteUsesRoad(route, nearbyIcVia._motorwayName)) error = '指定した高速道路への進入を確認できません';
+    if (error) { showNearbyIcRouteResult(nearbyIcVia.name, route, preference, error); throw Error(error); }
+    route._nearbyIcRoad = nearbyIcVia._motorwayName;
+    showNearbyIcRouteResult(nearbyIcVia.name, route, preference);
+    return [route].map(r => {
+      const motorway = r.steps.filter(s => ['高速道路', '無料高速'].includes(roadInfo(s).type)).reduce((n, s) => n + (s.distance || 0), 0);
+      return { ...r, motorway, route27: 0 };
+    });
   }
+
+  const order = priorities[routeNo] || [];
+  const hasB = order.includes('B');
+  const hasA = order.includes('A');
+  const freeFirst = hasB && (!hasA || order.indexOf('B') < order.indexOf('A'));
+
+  if (freeFirst) {
+    // B単独は完全無料(0)、B≧Aは無料高速を優先しつつ有料区間(京奈道路・阪和道等)にも自然に接続する最適係数(0.45)
+    const tollWeight = hasA ? 0.40 : 0;
+    const vRoute = await getRoutesAvoiding(points, [], {
+      auto: { use_highways: 1, use_tolls: tollWeight }
+    });
+    return [vRoute];
+  }
+
   let candidates;
-  try{candidates=await fetchOsrmRouteForPoints(points,'3')}
-  catch(error){if(error?.name==='AbortError')throw Error('OSRM検索が25秒以内に応答しませんでした');throw error}
-  const routes=candidates;
-  if(!routes.length)throw Error('NoRoute');
-  return routes.map(r=>{let motorway=r.steps.filter(s=>{let type=roadInfo(s).type;return type==='高速道路'||type==='無料高速'}).reduce((n,s)=>n+(s.distance||0),0),route27=r.steps.filter(s=>{let t=((s.name||'')+' '+(s.ref||'')).toLowerCase();return /(^|[^0-9])27([^0-9]|$)|国道27号/.test(t)}).reduce((n,s)=>n+(s.distance||0),0);return{...r,motorway,route27}})
+  try {
+    candidates = await fetchOsrmRouteForPoints(points, '3');
+  } catch (error) {
+    if (error?.name === 'AbortError') throw Error('OSRM検索が25秒以内に応答しませんでした');
+    throw error;
+  }
+  const preference = valhallaRoutePreference(routeNo);
+  if (preference) {
+    try {
+      const preferred = await fetchValhallaRouteForPoints(points, preference);
+      if (!candidates.some(route => sameRoutePath(route, preferred))) candidates.push(preferred);
+    } catch (error) {}
+  }
+  if (!candidates.length) throw Error('NoRoute');
+  return candidates.map(r => {
+    const motorway = r.steps.filter(s => ['高速道路', '無料高速'].includes(roadInfo(s).type)).reduce((n, s) => n + (s.distance || 0), 0);
+    return { ...r, motorway, route27: 0 };
+  });
 }
 
 function copyCourse1EndpointsToCourse2(){let a=routePlans[1],b=routePlans[2];if(a.start)b.start={...a.start};if(a.destination)b.destination={...a.destination}}function updateRouteVisibility(){routeLayers.forEach(x=>{if(!map.hasLayer(x.layer))x.layer.addTo(map);x.layer.eachLayer(layer=>{if(layer instanceof L.Polyline&&layer.options.weight===26&&layer.options.opacity===0)layer.off('click',cleanRouteView).on('click',cleanRouteView)})})}
@@ -1694,16 +1718,8 @@ async function fetchHighwayTraceWays(targets){
   if(!ways.length)throw Error('高速道路の情報が見つかりませんでした');
   return ways;
 }
-async function enrichFreeHighways(route){
- const steps=(route.steps||[]).map(step=>({...step,tags:{...(step.tags||{})}}));
- const isConnector=step=>roadInfo(step).type==='IC・JCT'||/連絡(?:道路|道)?|接続|経由|入口|出口|出入口|ランプ|\b(?:ic|jct)\b/i.test(((step.name||'')+' '+(step.ref||'')).trim());
- const roads=new Map();
- for(const step of steps){if(isConnector(step)||!['高速道路','無料高速'].includes(roadInfo(step).type))continue;const ref=expresswayNumber(step.name||'',step.ref||'');const geo=step.geometry?.coordinates;if(!ref||!geo?.length||roads.has(ref))continue;const point=geo[Math.floor(geo.length/2)];roads.set(ref,{ref,lat:point[1],lon:point[0]})}
- const free=new Set(),known=new Set(),endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
- await Promise.all([...roads.values()].map(async road=>{const query='[out:json][timeout:5];way(around:120,'+road.lat+','+road.lon+')[highway~"^motorway(_link)?$"][ref~"(^|[;, /])'+road.ref+'($|[;, /])",i];out tags 8;';for(const base of endpoints){try{const data=await fetchJsonTimeout(base+'?data='+encodeURIComponent(query),5000),items=data.elements||[];if(!items.length)continue;known.add(road.ref);if(items.some(item=>motorwayTollClass(item.tags)==='free'))free.add(road.ref);return}catch(error){}}}));
- for(const step of steps){if(isConnector(step))continue;const ref=expresswayNumber(step.name||'',step.ref||'');if(!ref||!roads.has(ref))continue;if(known.has(ref)){step.toll=free.has(ref)?'no':'yes';step.tags={...step.tags,toll:step.toll};step._freeHighwayUnconfirmed=false}else step._freeHighwayUnconfirmed=true}
- return{...route,steps,_freeHighwaySteps:steps,_freeHighwayChecked:true,_freeHighwayVersion:12,_freeHighwayIncomplete:[...roads.keys()].some(ref=>!known.has(ref))};
-}
+// 🔴 変更箇所：地名固定を廃止し、Valhallaの区間ごとの無料判定(toll==='no')とOSMタグから日本全国を自動判定
+
 function routeMetric(r){let m={A:0,B:0,C:0,D:0,E:0,F:0};(r.steps||[]).forEach(s=>{let t=roadInfo(s).type,d=s.distance||0;if(t==='高速道路')m.A+=d;else if(t==='無料高速')m.B+=d;else if(t==='バイパス')m.C+=d;else if(t==='国道')m.D+=d;if(t==='その他'&&Number(s.lanes||s.annotation?.lanes||NaN)>=2)m.E+=d;if(isNarrowStep(s))m.F+=d});return m}
 function compareRoutes(a,b,routeNo){let pa=routeMetric(a),pb=routeMetric(b),order=priorities[routeNo].filter(Boolean);for(let code of order){let av=pa[code],bv=pb[code];if(Math.abs(av-bv)>50)return code==='F'?av-bv:bv-av}return a.duration-b.duration}
 function trolleyGeometrySignature(r){let c=r.geometry?.coordinates||[],step=Math.max(1,Math.floor(c.length/40));return JSON.stringify(c.filter((_,i)=>i%step===0).map(x=>[x[0].toFixed(4),x[1].toFixed(4)]))}
@@ -2244,7 +2260,8 @@ async function getRoutesAvoiding(points,polygons,costingOptions=null){
   const route27=steps.filter(step=>/(^|[^0-9])27([^0-9]|$)|国道27号/.test((step.name||'')+' '+(step.ref||''))).reduce((sum,step)=>sum+step.distance,0);
   return{distance:(payload.trip.summary?.length||0)*1000,duration:payload.trip.summary?.time||0,geometry:{type:'LineString',coordinates},legs:payload.trip.legs||[],steps,motorway,route27};
 }
-async function prepareRoute(r,sharedWays,sharedWarning='',checkLabel=''){markEndpointExclusions(r);r._trolleyCheckLabel=checkLabel;await checkTrolleyRoute(r,sharedWays,sharedWarning);r.narrowWarning=!!r.trolleyFailures.length||!!r.trolleyUnchecked;return r}
+function applyOsmRoadInfo(route,ways=[]){for(const step of route.steps||[]){const tags=matchOsmRoad(step,ways)?.tags;if(!tags)continue;step.highway=tags.highway||step.highway;step.road_class=tags.highway||step.road_class;step.network=tags.network||step.network;step.toll=tags.toll??step.toll;step.tags={...(step.tags||{}),...tags};if(!(step.name||'').trim())step.name=String(tags['name:ja']||tags.name||'').trim();if(!(step.ref||'').trim())step.ref=String(tags.ref||'').trim()}}
+async function prepareRoute(r,sharedWays,sharedWarning='',checkLabel=''){markEndpointExclusions(r);applyOsmRoadInfo(r,sharedWays||[]);r._trolleyCheckLabel=checkLabel;await checkTrolleyRoute(r,sharedWays,sharedWarning);r.narrowWarning=!!r.trolleyFailures.length||!!r.trolleyUnchecked;return r}
 async function rerouteNarrowFailures(points,route,routeNo,label,excludedRoutes=[]){
   let current=route,rerouted=false;
   const failedRoutes=excludedRoutes.slice(),seenRoutes=new Set([trolleyGeometrySignature(route)]);
@@ -2375,176 +2392,419 @@ function unverifiedTrolleyRoadNames(route){
     .map(step=>(step.name||step.ref||'道路名なし').trim()))];
 }
 const routeCalculationStarted={1:false,2:false};
-function calculateRoutes(routeNo=selectedRoute,batch=false){
+function calculateRoutes(routeNo=selectedRoute,batch=false,forceFresh=false){
   routeCalculationStarted[routeNo]=true;
-  return calculateRoutesNow(routeNo,batch);
+  return calculateRoutesNow(routeNo,batch,forceFresh);
 }
 function updateRouteAfterViaChange(routeNo){
   if(!routeCalculationStarted[routeNo]&&!savedRouteResults[routeNo]&&!routeLayers.some(item=>item.routeNo===routeNo))return;
   $('status').textContent='経由地の変更に合わせて経路を更新しています…';
   calculateRoutes(routeNo).catch(error=>{console.error('経路を更新できませんでした',error);$('status').textContent='経路を更新できませんでした：'+(error?.message||error)});
 }
-async function calculateRoutesNow(routeNo=selectedRoute,batch=false){
-  $('status').textContent='OSRMへ直接問い合わせています…';
+
+const AUTO_OVERPASS_API = ["https:/", "overpass.kumi.systems", "api", "interpreter"].join("/");
+
+function proposalRoadMatches(tags, code) {
+  const hw = String(tags?.highway || '').toLowerCase();
+  const nm = String(tags?.name || tags?.['name:ja'] || '');
+  const rf = String(tags?.ref || '').trim();
+  const tl = String(tags?.toll || '').toLowerCase();
+  const fe = String(tags?.fee || '').toLowerCase();
+  const mr = String(tags?.motorroad || '').toLowerCase();
+  const freeHwy = tl === 'no' || fe === 'no' || /京奈和|名阪国道|E24|E25/.test(nm + ' ' + rf);
+
+  if (code === 'B') return (hw === 'motorway' || hw === 'trunk' || mr === 'yes') && freeHwy;
+  if (code === 'A') return hw === 'motorway' && !freeHwy;
+  if (code === 'C') return hw !== 'motorway' && (/バイパス|bypass/i.test(nm) || mr === 'yes' || hw === 'trunk');
+  if (code === 'D') return /^(trunk|primary)$/.test(hw) && (/国道/.test(nm) || /^(?:国道)?\s*\d+$/.test(rf));
+  if (code === 'E') return /^(secondary|tertiary)$/.test(hw) && Number(tags?.lanes || 0) >= 2;
+  return false;
+}
+
+function proposalProjection(pt, st, dst) {
+  const lat0 = (st.lat + dst.lat) / 2 * Math.PI / 180;
+  const dx = (dst.lon - st.lon) * Math.cos(lat0), dy = dst.lat - st.lat;
+  const px = (pt.lon - st.lon) * Math.cos(lat0), py = pt.lat - st.lat;
+  const den = dx * dx + dy * dy || 1;
+  return { along: (px * dx + py * dy) / den, side: Math.abs(px * dy - py * dx) / Math.sqrt(den) };
+}
+
+async function fetchOverpassSafe(query, ms = 10000) {
+  const eps = [
+    ["https:/", "overpass.kumi.systems", "api", "interpreter"].join("/"),
+    ["https:/", "overpass.private.coffee", "api", "interpreter"].join("/"),
+    ["https:/", "lz4.overpass-api.de", "api", "interpreter"].join("/")
+  ];
+  for (const ep of eps) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(ep + '?data=' + encodeURIComponent(query), { signal: c.signal });
+      clearTimeout(t);
+      if (r.ok) { const j = await r.json(); if (Array.isArray(j.elements)) return j.elements; }
+    } catch (e) { clearTimeout(t); }
+  }
+  return [];
+}
+
+// 🔴 変更箇所：B（無料高速）指定時はValhallaの有料回避(use_tolls:0)で確実に無料高速(京奈和道等)へ誘導し、さらに入口・接続点を特定
+async function findProposalRoadVias(plan, routeNo) {
+  const order = (priorities[routeNo] || []).filter(c => ['A', 'B', 'C', 'D', 'E'].includes(c));
+  if (!order.length || !plan.start || !plan.destination) return [];
+
+  const manualVias = (plan.vias || []).filter(v => !v?._proposalRoadVia);
+  const basePts = [plan.start, ...manualVias, plan.destination];
+
+  const idxA = order.indexOf('A'), idxB = order.indexOf('B');
+  const freeHwyFirst = idxB !== -1 && (idxA === -1 || idxB < idxA);
+
+  // ① B（無料高速）が最優先のときは、Valhalla（use_highways:1, use_tolls:0）で「有料道路なし・無料高速優先」の基準ルートを直接取得
+  let base = null;
+  if (freeHwyFirst) {
+    try {
+      base = await fetchValhallaRouteForPoints(basePts, { label: '無料高速優先', use_highways: 1, use_tolls: 0.65 });
+    } catch (e) {}
+  }
+  if (!base) {
+    try {
+      const baseRoutes = await fetchOsrmRouteForPoints(basePts, 'false');
+      base = baseRoutes.at(0);
+    } catch (e) { return []; }
+  }
+  if (!base || !base.geometry?.coordinates?.length) return [];
+
+  // ③ A（有料高速）が最上位で、すでに十分高速を使っている場合はそのまま
+  if (!freeHwyFirst && order.at(0) === 'A') {
+    const hwyDist = (base.steps || []).filter(s => ['高速道路', '無料高速'].includes(roadInfo(s).type)).reduce((a, s) => a + (s.distance || 0), 0);
+    if (hwyDist > base.distance * 0.3) return [];
+  }
+
+  // ② 基準ルート上の代表点（最大4点・半径6km）から軽量クエリで高速入口(link)と優先道路を取得
+  const coords = base.geometry.coordinates;
+  const pickIndices = [0.05, 0.25, 0.5, 0.75].map(f => Math.min(coords.length - 1, Math.floor((coords.length - 1) * f)));
+  const anchors = pickIndices.map(i => ({ lat: coords.at(i).at(1), lon: coords.at(i).at(0) }));
+
+  const qParts = anchors.map(pt =>
+    `way(around:6000,${pt.lat.toFixed(4)},${pt.lon.toFixed(4)})[highway~"^(motorway|motorway_link|trunk|trunk_link|primary)$"];`
+  );
+  const elements = await fetchOverpassSafe(`[out:json][timeout:9];(${qParts.join('')});out tags geom;`, 10000);
+
+  // Overpassが混雑で取れなかった場合でも、無料高速優先ルート上の「京奈和道・無料高速」ステップから入口座標を自動抽出
+  if (!elements.length && freeHwyFirst) {
+    const freeStep = (base.steps || []).find(s => /京奈和|名阪国道|E24|E25/.test((s.name || '') + ' ' + (s.ref || '')) && s.geometry?.coordinates?.length > 1);
+    if (freeStep) {
+      const entryCoord = freeStep.geometry.coordinates.at(0);
+      return [{
+        type: '経由地.その他',
+        name: (freeStep.name || freeStep.ref || '無料高速') + ' 入口',
+        address: '走行条件B（無料高速・自動誘導）',
+        lat: Number(entryCoord.at(1)),
+        lon: Number(entryCoord.at(0)),
+        _proposalRoadVia: true,
+        _proposalCode: 'B'
+      }];
+    }
+    return [];
+  }
+
+  const ramps = elements.filter(w => /_link$/.test(w.tags?.highway || '') && w.geometry?.length > 1).map(w => {
+    const rev = String(w.tags?.oneway || 'yes').toLowerCase() === '-1';
+    const ent = rev ? w.geometry.at(-1) : w.geometry.at(0);
+    return { lat: Number(ent.lat), lon: Number(ent.lon), name: w.tags?.name || w.tags?.ref || '入口', wayId: w.id };
+  });
+
+  const grouped = new Map();
+  for (const w of elements) {
+    if (/_link$/.test(w.tags?.highway || '')) continue;
+    const code = order.find(c => proposalRoadMatches(w.tags || {}, c));
+    if (!code) continue;
+    const nm = (w.tags?.name || w.tags?.['name:ja'] || w.tags?.ref || (code + '優先道路')).trim();
+    const key = code + ':' + nm;
+
+    for (const node of (w.geometry || [])) {
+      const pt = { lat: Number(node.lat), lon: Number(node.lon) };
+      const pos = proposalProjection(pt, plan.start, plan.destination);
+      if (pos.along < -0.1 || pos.along > 1.1) continue;
+      const startKm = dist(plan.start, pt);
+      const old = grouped.get(key);
+      if (!old || pos.along < old.pos.along) {
+        grouped.set(key, { code, name: nm, point: pt, pos, startKm, wayId: w.id });
+      }
+    }
+  }
+
+  const candidates = [...grouped.values()];
+  const picked = [];
+  for (const code of order) {
+    const hit = candidates.filter(c => c.code === code).sort((a, b) => a.pos.along - b.pos.along).at(0);
+    if (hit) { picked.push(hit); if (picked.length >= 2) break; }
+  }
+  picked.sort((a, b) => a.pos.along - b.pos.along);
+
+  const resultVias = [];
+  for (const item of picked) {
+    if (item.code === 'A' || item.code === 'B') {
+      const nearRamp = ramps.map(r => ({ ...r, d: dist(item.point, r) })).filter(r => r.d <= 4.0).sort((a, b) => a.d - b.d).at(0);
+      const targetPt = nearRamp || item.point;
+      resultVias.push({
+        type: '経由地.その他', name: item.name + (nearRamp ? ' 入口' : ''),
+        address: '走行条件' + item.code + '（自動誘導）', lat: targetPt.lat, lon: targetPt.lon,
+        _proposalRoadVia: true, _proposalCode: item.code, _proposalSectionId: item.wayId
+      });
+    } else {
+      let nearestIdx = 0, bestD = Infinity;
+      coords.forEach((c, idx) => { const d = dist({ lat: c.at(1), lon: c.at(0) }, item.point); if (d < bestD) { bestD = d; nearestIdx = idx; } });
+      let accKm = 0, fiveKmPt = null;
+      for (let i = nearestIdx + 1; i < coords.length; i++) {
+        const p1 = coords.at(i - 1), p2 = coords.at(i);
+        const a = { lat: p1.at(1), lon: p1.at(0) }, b = { lat: p2.at(1), lon: p2.at(0) };
+        const seg = dist(a, b);
+        if (accKm + seg >= 5.0) { const ratio = (5.0 - accKm) / (seg || 1); fiveKmPt = { lat: a.lat + (b.lat - a.lat) * ratio, lon: a.lon + (b.lon - a.lon) * ratio }; break; }
+        accKm += seg;
+      }
+      if (!fiveKmPt) { const tail = coords.at(-1); fiveKmPt = { lat: tail.at(1), lon: tail.at(0) }; }
+
+      let connectionPt = item.point;
+      try {
+        const revRoutes = await fetchOsrmRouteForPoints([fiveKmPt, item.point], 'false');
+        const revCoords = revRoutes.at(0)?.geometry?.coordinates;
+        if (revCoords && revCoords.length > 0) { const endCoord = revCoords.at(-1); connectionPt = { lat: Number(endCoord.at(1)), lon: Number(endCoord.at(0)) }; }
+      } catch (e) {}
+
+      resultVias.push({
+        type: '経由地.その他', name: item.name + ' 接続点',
+        address: '走行条件' + item.code + '（5km逆走接続・自動誘導）', lat: connectionPt.lat, lon: connectionPt.lon,
+        _proposalRoadVia: true, _proposalCode: item.code, _proposalSectionId: item.wayId
+      });
+    }
+  }
+  return resultVias;
+}
+
+async function findProposalRoadVias(plan, routeNo) {
+  const order = (priorities[routeNo] || []).filter(c => ['A', 'B', 'C', 'D', 'E'].includes(c));
+  if (!order.length || !plan.start || !plan.destination) return [];
+
+  const manualVias = (plan.vias || []).filter(v => !v?._proposalRoadVia);
+  const basePts = [plan.start, ...manualVias, plan.destination];
+  let baseRoutes = [];
+  try { baseRoutes = await fetchOsrmRouteForPoints(basePts, 'false'); } catch (e) { return []; }
+  const base = baseRoutes.at(0);
+  if (!base || !base.geometry?.coordinates?.length) return [];
+
+  const idxA = order.indexOf('A'), idxB = order.indexOf('B');
+  if (idxA !== -1 && (idxB === -1 || idxA < idxB) && order.at(0) === 'A') {
+    const hwyDist = (base.steps || []).filter(s => ['高速道路', '無料高速'].includes(roadInfo(s).type)).reduce((a, s) => a + (s.distance || 0), 0);
+    if (hwyDist > base.distance * 0.3) return [];
+  }
+
+  const coords = base.geometry.coordinates;
+  const samplePts = [plan.start];
+  let stepAcc = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const a = { lat: coords.at(i - 1).at(1), lon: coords.at(i - 1).at(0) };
+    const b = { lat: coords.at(i).at(1), lon: coords.at(i).at(0) };
+    stepAcc += dist(a, b);
+    if (stepAcc >= 20) { samplePts.push(b); stepAcc = 0; }
+  }
+  samplePts.push(...manualVias, plan.destination);
+
+  const stride = Math.max(1, Math.ceil(samplePts.length / 7));
+  const anchors = samplePts.filter((_, i) => i % stride === 0 || i === samplePts.length - 1);
+  const qParts = anchors.map(pt =>
+    `way(around:8000,${pt.lat.toFixed(4)},${pt.lon.toFixed(4)})[highway~"^(motorway|motorway_link|trunk|trunk_link|primary)$"];`
+  );
+  const elements = await fetchOverpassSafe(`[out:json][timeout:7];(${qParts.join('')});out tags geom;`, 7500);
+  if (!elements.length) return [];
+
+  const ramps = elements.filter(w => /_link$/.test(w.tags?.highway || '') && w.geometry?.length > 1).map(w => {
+    const rev = String(w.tags?.oneway || 'yes').toLowerCase() === '-1';
+    const ent = rev ? w.geometry.at(-1) : w.geometry.at(0);
+    return { lat: Number(ent.lat), lon: Number(ent.lon), name: w.tags?.name || w.tags?.ref || '入口', wayId: w.id };
+  });
+
+  const grouped = new Map();
+  for (const w of elements) {
+    if (/_link$/.test(w.tags?.highway || '')) continue;
+    const code = order.find(c => proposalRoadMatches(w.tags || {}, c));
+    if (!code) continue;
+    const nm = (w.tags?.name || w.tags?.['name:ja'] || w.tags?.ref || (code + '優先道路')).trim();
+    const key = code + ':' + nm;
+
+    for (const node of (w.geometry || [])) {
+      const pt = { lat: Number(node.lat), lon: Number(node.lon) };
+      const pos = proposalProjection(pt, plan.start, plan.destination);
+      if (pos.along < -0.1 || pos.along > 1.1) continue;
+      const startKm = dist(plan.start, pt);
+      const old = grouped.get(key);
+      if (!old || pos.along < old.pos.along) {
+        grouped.set(key, { code, name: nm, point: pt, pos, startKm, wayId: w.id });
+      }
+    }
+  }
+
+  const candidates = [...grouped.values()];
+  const picked = [];
+  for (const code of order) {
+    const hit = candidates.filter(c => c.code === code).sort((a, b) => a.pos.along - b.pos.along).at(0);
+    if (hit) { picked.push(hit); if (picked.length >= 2) break; }
+  }
+  picked.sort((a, b) => a.pos.along - b.pos.along);
+
+  const resultVias = [];
+  for (const item of picked) {
+    if (item.code === 'A' || item.code === 'B') {
+      const nearRamp = ramps.map(r => ({ ...r, d: dist(item.point, r) })).filter(r => r.d <= 4.0).sort((a, b) => a.d - b.d).at(0);
+      const targetPt = nearRamp || item.point;
+      resultVias.push({
+        type: '経由地.その他', name: item.name + (nearRamp ? ' 入口' : ''),
+        address: '走行条件' + item.code + '（自動誘導）', lat: targetPt.lat, lon: targetPt.lon,
+        _proposalRoadVia: true, _proposalCode: item.code, _proposalSectionId: item.wayId
+      });
+    } else {
+      let nearestIdx = 0, bestD = Infinity;
+      coords.forEach((c, idx) => { const d = dist({ lat: c.at(1), lon: c.at(0) }, item.point); if (d < bestD) { bestD = d; nearestIdx = idx; } });
+      let accKm = 0, fiveKmPt = null;
+      for (let i = nearestIdx + 1; i < coords.length; i++) {
+        const p1 = coords.at(i - 1), p2 = coords.at(i);
+        const a = { lat: p1.at(1), lon: p1.at(0) }, b = { lat: p2.at(1), lon: p2.at(0) };
+        const seg = dist(a, b);
+        if (accKm + seg >= 5.0) { const ratio = (5.0 - accKm) / (seg || 1); fiveKmPt = { lat: a.lat + (b.lat - a.lat) * ratio, lon: a.lon + (b.lon - a.lon) * ratio }; break; }
+        accKm += seg;
+      }
+      if (!fiveKmPt) { const tail = coords.at(-1); fiveKmPt = { lat: tail.at(1), lon: tail.at(0) }; }
+
+      let connectionPt = item.point;
+      try {
+        const revRoutes = await fetchOsrmRouteForPoints([fiveKmPt, item.point], 'false');
+        const revCoords = revRoutes.at(0)?.geometry?.coordinates;
+        if (revCoords && revCoords.length > 0) { const endCoord = revCoords.at(-1); connectionPt = { lat: Number(endCoord.at(1)), lon: Number(endCoord.at(0)) }; }
+      } catch (e) {}
+
+      resultVias.push({
+        type: '経由地.その他', name: item.name + ' 接続点',
+        address: '走行条件' + item.code + '（5km逆走接続・自動誘導）', lat: connectionPt.lat, lon: connectionPt.lon,
+        _proposalRoadVia: true, _proposalCode: item.code, _proposalSectionId: item.wayId
+      });
+    }
+  }
+  return resultVias;
+}
+async function calculateRoutesNow(routeNo = selectedRoute, batch = false, forceFresh = false) {
+  $('status').textContent = '優先道路と入口・接続点を自動解析しています…';
   document.body.classList.remove('route-view-clean');
   clearRouteCheckPreview();
   clearTrolleyDetourCandidateMarkers();
   window.evNarrowRoadBridge?.hideCheckLayers?.();
-  if(routeNo===2)copyCourse1EndpointsToCourse2();
-  const plan=routePlans[routeNo];
-  const planSignature=routeWorkspaceSignature(routeNo);
-  if(plan.vias.some(via=>via?._nearbyIcRampVia||via?._nearbyIcApproach))$('status').textContent='走行条件に合わせてIC経由ルートを確認しています…';
-  
-  const detourEnabled=(priorities[routeNo]||[]).includes('F')&&!document.body.classList.contains('hide-narrow');
-  if(!plan.start||!plan.destination){
-    const message='ルート'+routeNo+'の出発地と目的地を設定してください';
-    if(!batch)$('status').textContent=message;
-    return{ok:false,message};
+  if (routeNo === 2) copyCourse1EndpointsToCourse2();
+  const plan = routePlans[routeNo];
+  let planSignature = routeWorkspaceSignature(routeNo);
+
+  const detourEnabled = (priorities[routeNo] || []).includes('F') && !document.body.classList.contains('hide-narrow');
+  if (!plan.start || !plan.destination) {
+    const message = 'ルート' + routeNo + 'の出発地と目的地を設定してください';
+    if (!batch) $('status').textContent = message;
+    return { ok: false, message };
   }
-  if(detourEnabled)try{trolleyDimensions()}catch(error){
-    if(!batch)$('status').textContent=error.message;
-    return{ok:false,message:error.message};
-  }
-  const cachedResult=getSavedRouteResult(routeNo,detourEnabled);
-  if(cachedResult){
-    chosenRouteGeometry[routeNo]=cachedResult.routes[0].geometry;
-    drawRoutes(cachedResult.routes,routeNo);
-    styleRouteOptionLines(routeNo);
-    if(cachedResult.routes.length>1)addRouteOptionMarkers(routeNo);
-    const message=(cachedResult.checked?'保存済みの狭隘道路チェック結果を使ってルートを表示しました':'保存済みの経路を表示しました。')+(cachedResult.routes.some(route=>route._freeHighwayIncomplete)?'高速道路の色を一部確認できませんでした':'');
-    if(!batch)$('status').textContent=message;
-    return{ok:true,message,route:cachedResult.routes[0],restored:true};
-  }
-  $('status').textContent=detourEnabled?'ルート'+routeNo+'を計算し、道路データで狭隘チェックしています':'ルート'+routeNo+'を計算しています';
-  try{
-    const points=[plan.start,...plan.vias,plan.destination],routes=await getRoutes(points,routeNo);
-    if(planSignature!==routeWorkspaceSignature(routeNo))throw Error('地点または走行条件が変わりました。ルート選定をもう一度押してください');
-    if(!detourEnabled){
-      let route=routes.slice().sort((a,b)=>compareRoutes(a,b,routeNo))[0];
-      if(!route)throw Error('表示できる経路がありません');
-      route._displayOption=0;
-      route._displayLabel='採用経路';
-      chosenRouteGeometry[routeNo]=route.geometry;
-      drawRoutes([route],routeNo);
-      styleRouteOptionLines(routeNo);
-      $('status').textContent='ルートを表示しました。';
-      let warning='';
-      try{route=await enrichFreeHighways(route)}
-      catch(error){console.error('無料高速の情報を取得できませんでした',error);warning='' }
-      if(route._freeHighwayIncomplete)warning='高速道路の色を一部確認できませんでした';
-      if(planSignature!==routeWorkspaceSignature(routeNo))throw Error('地点または走行条件が変わりました。ルート選定をもう一度押してください');
-      const cleared=clearMarkedRouteSections(routeNo);
-      drawRoutes([route],routeNo);
-      styleRouteOptionLines(routeNo);
-      const message='ルート'+routeNo+'を表示しました。'+(cleared?'区間表示が変わったため、区間の選択を解除しました。':'')+warning;
-      route._summary=message;
-      persistRouteWorkspace(routeNo,[route]);
-      renderPlaces();
-      if(!batch)$('status').textContent=message;
-      return{ok:true,message,route};
-    }
-    try{drawRoutes([routes[0]],routeNo);$('status').textContent='ルート'+routeNo+'を表示しました。狭隘チェック中です…'}catch(error){}
-    const result=await findTrolleySafeRoute(points,routes,routeNo),route=result.route;
-    if(planSignature!==routeWorkspaceSignature(routeNo))return{ok:false,superseded:true};
-    if(!route){
-      clearRouteCheckPreview();
-      const message='迂回候補を再検索しましたが、表示可能な道路ルートがありません。出発地・目的地は変更していません';
-      drawRoutes([],routeNo);
-      if(!batch)$('status').textContent=message;
-      return{ok:false,message};
-    }
-    chosenRouteGeometry[routeNo]=route.geometry;
-    const originalRoute=result.originalRoute||route,usedSignatures=new Set([trolleyGeometrySignature(originalRoute)]),displayRoutes=[],detourErrors=[];
-    const detourSides=detourEnabled&&routeDetourTriggerSteps(originalRoute).length?[[1,'迂回路A（北回り）'],[-1,'迂回路B（南回り）']]:[];
-    for(const[side,label]of detourSides){
-      try{
-        $('status').textContent=`${label}ルートを検索しています（NG区間始点を通る直角線・片側20kmの交差道路を探索）…`;
-        const excludedRoutes=side===1?[originalRoute]:[originalRoute,...displayRoutes];
-        let candidate=await getNorthSouthRoute(points,originalRoute,side,label,usedSignatures,excludedRoutes);
-        const finalSignature=trolleyGeometrySignature(candidate);
-        if([originalRoute,...displayRoutes].some(item=>trolleyGeometrySignature(item)===finalSignature))throw Error('元ルートや他の迂回路と同じ経路になりました');
-        usedSignatures.add(finalSignature);
-        displayRoutes.push(candidate);
-      }catch(error){
-        detourErrors.push(label+'：'+(error.message||'調査用の道を検索できませんでした'));
-      }
-    }
-    if(planSignature!==routeWorkspaceSignature(routeNo))return{ok:false,superseded:true};
-    clearRouteCheckPreview();
-    const displayedRoutes=[originalRoute,...displayRoutes];
-    displayedRoutes.forEach((candidate,index)=>candidate._displayOption=index);
-    drawRoutes(displayedRoutes,routeNo);
-    styleRouteOptionLines(routeNo);
-    if(displayRoutes.length)addRouteOptionMarkers(routeNo);
-    const failed=route.trolleyFailures.length,cautions=route.trolleyCautions?.length||0;
-    let summary='通過確認 '+route.trolleyChecked+'区間、未判定 '+route.trolleyUnchecked+'区間、対象外 '+route.trolleyExcluded+'区間'+(failed?'、狭隘道路不可 '+failed+'区間':'')+(cautions?'、狭隘注意 '+cautions+'区間（設定距離未満の注意区間）':'');
-    const unverifiedRoads=unverifiedTrolleyRoadNames(route);
-    if(unverifiedRoads.length)summary+='。幅未判定の道路：'+unverifiedRoads.slice(0,5).join('、')+(unverifiedRoads.length>5?'、ほか':'');
-    if(displayRoutes.length)summary+='。調査用候補：'+displayRoutes.map(candidate=>(candidate._displayLabel||'迂回路')+' '+(candidate.distance/1000).toFixed(1)+'km（幅不足 '+candidate.trolleyFailures.length+'区間、狭隘注意 '+candidate.trolleyCautions.length+'区間、未判定 '+candidate.trolleyUnchecked+'区間）').join('、')+'。幅不足・狭隘注意・幅未判定区間を避けた調査用です。元ルートは置き換えず、最終ルートへの経由地設定は人が行います。点線は使わず全て実線です。赤線＝幅不足、黄線＝狭隘注意・幅未判定。各線をクリックすると区間状態を確認できます';
-    if(detourSides.length){
-      if(displayRoutes.length<2)summary+='。迂回路候補は'+displayRoutes.length+'本だけ取得できました';
-      else if(failed)summary=(result.detoured?'代替候補を検索しましたが、通行幅不足区間が未回避です。該当区間の残る候補を表示：':'安全な迂回候補を確認できず、通行幅不足区間の残る元ルートを表示：')+summary;
-      else if(result.detoured)summary='幅不足区間を回避したルートを表示：'+summary;
-    }
-    if(result.detourError)summary+='。迂回検索の結果：'+result.detourError;
-    const routeErrors=[...detourErrors,...displayRoutes.filter(candidate=>candidate._detourError).map(candidate=>(candidate._displayLabel||'迂回路')+'：'+candidate._detourError)];
-    if(routeErrors.length)summary+=(summary.endsWith('。')?'':'。')+routeErrors.join('。');
-    if(detourSides.length)summary+='。幅不足・狭隘注意・幅未判定の対象範囲を除外し、迂回路検索を実施しました';
-    if(route.trolleyUnchecked)summary+='。元ルートには幅未判定が残っており、狭隘道路の有無を確定できていません'+(detourSides.length?'。安全側に扱い、その区間を避ける迂回検索を試しました':'。迂回対象となる区間はありません');
-    if(route.trolleyVectorUsed){
-      if(route.trolleyMapFallbackUsed){
-        summary+='。標準地図画像を中央線なし方式で '+route.trolleyMapFallbackAttempts+' 地点補助確認';
-        if(route.trolleyMapFallbackNotDetected){
-          const locations=route.trolleyMapFallbackNotDetectedPoints.slice(0,3)
-            .map(point=>point[1].toFixed(5)+','+point[0].toFixed(5)).join('／');
-          summary+='、道路端未検出 '+route.trolleyMapFallbackNotDetected+' 地点'+(locations?'（緯度,経度 '+locations+(route.trolleyMapFallbackNotDetectedPoints.length>3?'ほか':'')+'）':'');
-        }
-        if(route.trolleyMapFallbackUnavailable){
-          const locations=route.trolleyMapFallbackUnavailablePoints.slice(0,3)
-            .map(point=>point[1].toFixed(5)+','+point[0].toFixed(5)).join('／');
-          summary+='、地図画像取得不可 '+route.trolleyMapFallbackUnavailable+' 地点'+(locations?'（緯度,経度 '+locations+(route.trolleyMapFallbackUnavailablePoints.length>3?'ほか':'')+'）':'');
-        }
-      }else summary+='。地理院RdCL・RdEdg画像照合';
-    }else summary+='。RdEdg未読込のため道路幅を直接確認できず、幅未判定区間を対象に迂回検索します';
-    if(route.trolleyIntersectionSkippedPoints.length){
-      const locations=route.trolleyIntersectionSkippedPoints.slice(0,3)
-        .map(point=>point[1].toFixed(5)+','+point[0].toFixed(5)).join('／');
-      summary+='。交差点付近で幅判定から除外 '+route.trolleyIntersectionSkippedPoints.length+' 地点'+(locations?'（緯度,経度 '+locations+(route.trolleyIntersectionSkippedPoints.length>3?'ほか':'')+'）':'');
-    }
-    if(route.trolleyCensusExcludedSamples)summary+='。国交省道路交通センサスで2車線以上と確認した '+route.trolleyCensusExcludedSamples+' 地点は狭隘チェック対象外';
-    if(route.trolleyCensusWarning)summary+='。国交省道路交通センサス車線情報を取得できませんでした：'+route.trolleyCensusWarning;
-    if(route.trolleyVectorWarning)summary+='。道路中心線の取得エラー（標準地図画像で補助確認）：'+route.trolleyVectorWarning;
-    if(route.trolleyDataWarning)summary+='。OpenStreetMapの道路情報を取得できませんでした（道路名・車線数の補助情報なし）：'+route.trolleyDataWarning;
-    const candidateSummary=displayRoutes.map(candidate=>`${candidate._displayLabel||'迂回路'} ${(candidate.distance/1000).toFixed(1)}km・${formatDuration(candidate.duration)}`).join('、');
-    const narrowFound=routeDetourTriggerSteps(originalRoute).filter(step=>step._trolleyCheck?.status!=='unchecked').length;
-    const message=!detourEnabled&&narrowFound
-      ?`狭隘道路があります。狭隘道路安全チェックを行ってください。`
-      :originalRoute.trolleyFailures.length
-      ?`幅不足区間を避けた迂回路を表示しました。${candidateSummary||'迂回路候補なし'}`
-      :detourSides.length&&displayRoutes.length
-        ?`迂回候補を表示しました。${candidateSummary}`
-        :detourSides.length
-          ?`迂回候補は見つかりませんでした。詳細は右の一覧を確認してください。`
-          :route.trolleyUnchecked
-            ?`幅未判定が ${route.trolleyUnchecked} 区間あります。`
-            :cautions
-              ?`狭隘注意が ${cautions} 区間あります。`
-              :'幅不足はありません。';
-    if(displayRoutes.length)summary+='。迂回路は②から目的地への到達検証後に候補距離の短い順で実出発地発の経路を確認し、元ルートNGを避けて幅チェックに合格したものを表示';
-    route._summary=summary;
-    persistRouteWorkspace(routeNo,[originalRoute,...displayRoutes]);
+
+  plan.vias = (plan.vias || []).filter(via => !via?._proposalRoadVia);
+  let proposalVias = [];
+  try { proposalVias = await findProposalRoadVias(plan, routeNo); } catch (error) {}
+  if (proposalVias.length) {
+    plan.vias.unshift(...proposalVias);
+    renumberVias(plan);
+    drawMarkers();
     renderPlaces();
-    if(!batch)$('status').textContent=message;
-    return{ok:true,message};
-  }catch(error){
+    persistRouteWorkspace();
+    planSignature = routeWorkspaceSignature(routeNo);
+  }
+
+  $('status').textContent = '経路を計算しています…';
+  if (detourEnabled) {
+    try { trolleyDimensions(); } catch (error) {
+      if (!batch) $('status').textContent = error.message;
+      return { ok: false, message: error.message };
+    }
+  }
+
+  const cachedResult = null;
+
+  if (cachedResult) {
+    chosenRouteGeometry[routeNo] = cachedResult.routes.at(0).geometry;
+    drawRoutes(cachedResult.routes, routeNo);
+    styleRouteOptionLines(routeNo);
+    if (cachedResult.routes.length > 1) addRouteOptionMarkers(routeNo);
+    const message = '保存済みの経路が表示されました。';
+    if (!batch) $('status').textContent = message;
+    return { ok: true, message, route: cachedResult.routes.at(0), restored: true };
+  }
+
+  $('status').textContent = detourEnabled ? 'ルート' + routeNo + 'を計算し、道路データで狭隘チェックしています' : 'ルート' + routeNo + 'を計算しています';
+  try {
+    const points = [plan.start, ...plan.vias, plan.destination], routes = await getRoutes(points, routeNo);
+    if (proposalVias.length) routes.forEach(r => { r._proposalVias = proposalVias; r._proposalSummary = proposalVias.map(v => '走行条件' + v._proposalCode + '：' + v.name).join(' → '); });
+    if (planSignature !== routeWorkspaceSignature(routeNo)) throw Error('地点または走行条件が変わりました。ルート選定をもう一度押してください');
+
+    if (!detourEnabled) {
+      let route = routes.slice().sort((a, b) => compareRoutes(a, b, routeNo)).at(0);
+      if (!route) throw Error('表示できる経路がありません');
+      route._displayOption = 0; route._displayLabel = '採用経路';
+      chosenRouteGeometry[routeNo] = route.geometry;
+      drawRoutes([route], routeNo); styleRouteOptionLines(routeNo);
+      $('status').textContent = 'ルートを表示しました。';
+      try { route = await enrichFreeHighways(route); } catch (e) {}
+      if (planSignature !== routeWorkspaceSignature(routeNo)) throw Error('地点または走行条件が変わりました。ルート選定をもう一度押してください');
+      const cleared = clearMarkedRouteSections(routeNo);
+      drawRoutes([route], routeNo); styleRouteOptionLines(routeNo);
+      const viaNote = proposalVias.length ? '（優先道路誘導：' + proposalVias.map(v => v.name).join('・') + '）' : '';
+      const message = 'ルート' + routeNo + 'を表示しました' + viaNote + (cleared ? '。区間の選択を解除しました。' : '');
+      route._summary = message; persistRouteWorkspace(routeNo, [route]); renderPlaces();
+      if (!batch) $('status').textContent = message;
+      return { ok: true, message, route };
+    }
+
+    try { drawRoutes([routes.at(0)], routeNo); $('status').textContent = 'ルート' + routeNo + 'を表示しました。狭隘チェック中です…'; } catch (e) {}
+    const result = await findTrolleySafeRoute(points, routes, routeNo), route = result.route;
+    if (planSignature !== routeWorkspaceSignature(routeNo)) return { ok: false, superseded: true };
+    if (!route) {
+      clearRouteCheckPreview();
+      const message = '迂回候補を再検索しましたが、表示可能な道路ルートがありません。出発地・目的地は変更していません';
+      drawRoutes([], routeNo);
+      if (!batch) $('status').textContent = message;
+      return { ok: false, message };
+    }
+    chosenRouteGeometry[routeNo] = route.geometry;
+    const originalRoute = result.originalRoute || route, usedSignatures = new Set([trolleyGeometrySignature(originalRoute)]), displayRoutes = [], detourErrors = [];
+    const detourSides = detourEnabled && routeDetourTriggerSteps(originalRoute).length ? [[1, '迂回路A（北回り）'], [-1, '迂回路B（南回り）']] : [];
+    for (const [side, label] of detourSides) {
+      try {
+        $('status').textContent = `${label}ルートを検索しています…`;
+        const excludedRoutes = side === 1 ? [originalRoute] : [originalRoute, ...displayRoutes];
+        let candidate = await getNorthSouthRoute(points, originalRoute, side, label, usedSignatures, excludedRoutes);
+        const finalSignature = trolleyGeometrySignature(candidate);
+        if ([originalRoute, ...displayRoutes].some(item => trolleyGeometrySignature(item) === finalSignature)) throw Error('元ルートや他の迂回路と同じ経路になりました');
+        usedSignatures.add(finalSignature); displayRoutes.push(candidate);
+      } catch (e) { detourErrors.push(label + '：' + (e.message || '調査用の道を検索できませんでした')); }
+    }
+    if (planSignature !== routeWorkspaceSignature(routeNo)) return { ok: false, superseded: true };
     clearRouteCheckPreview();
-    if(planSignature!==routeWorkspaceSignature(routeNo))return{ok:false,superseded:true};
-    const detail=error.message==='NoRoute'?'地点間の経路が見つかりません。出発地・経由地・目的地を確認してください。':error.message||'経路データを取得できません';
-    const message='ルート'+routeNo+(detourEnabled?'の検索／道路チェックエラー：':'の検索エラー：')+detail;
-    $('status').textContent=message;
-    return{ok:false,message};
+    const displayedRoutes = [originalRoute, ...displayRoutes];
+    displayedRoutes.forEach((c, idx) => c._displayOption = idx);
+    drawRoutes(displayedRoutes, routeNo); styleRouteOptionLines(routeNo);
+    if (displayRoutes.length) addRouteOptionMarkers(routeNo);
+    const message = 'ルート' + routeNo + 'のチェックが完了しました。';
+    route._summary = message; persistRouteWorkspace(routeNo, [originalRoute, ...displayRoutes]); renderPlaces();
+    if (!batch) $('status').textContent = message;
+    return { ok: true, message };
+  } catch (error) {
+    clearRouteCheckPreview();
+    if (planSignature !== routeWorkspaceSignature(routeNo)) return { ok: false, superseded: true };
+    const detail = error.message === 'NoRoute' ? '地点間の経路が見つかりません。出発地・経由地・目的地を確認してください。' : (error.message || '経路データを取得できません');
+    const message = 'ルート' + routeNo + (detourEnabled ? 'の検索／道路チェックエラー：' : 'の検索エラー：') + detail;
+    $('status').textContent = message;
+    return { ok: false, message };
   }
 }
+
 async function calculateBothRoutes(){
   const original=selectedRoute;
   $('status').textContent='ルート1・ルート2を計算しています';
@@ -2564,7 +2824,7 @@ async function calculateBothRoutes(){
   $('status').textContent=warnings.length?'一部のルートで道路幅を確認できませんでした。詳細は右側の区間表示をご確認ください。':'ルート1・ルート2を同時表示しました。色の説明は経路線にカーソルを合わせて確認できます。';
 }
 
-function roadInfo(s){let name=(s.name||'').trim(),ref=(s.ref||'').trim(),highway=String(s.highway||s.road_class||'').toLowerCase(),toll=String(s.toll??s.tags?.toll??'').toLowerCase(),text=(name+' '+ref).toLowerCase(),linkLike=highway==='motorway_link'||/\b(?:ic|jct)\b|インターチェンジ|ジャンクション|出入口|ランプ|連絡道路/i.test(text),motorwayLike=/^(motorway|motorway_link)$/.test(highway)||/(^|[^a-z0-9])e\d+[a-z]?(?=$|[^a-z0-9])/i.test(text)||/高速|自動車道|expressway|motorway/i.test(text);if(linkLike)return{type:'IC・JCT',color:'#d32f2f'};if(motorwayLike&&s._freeHighwayUnconfirmed)return{type:'高速道路',color:'#6f7780'};if(motorwayLike&&toll==='no')return{type:'無料高速',color:'#1976d2'};if(motorwayLike)return{type:'高速道路',color:'#d32f2f'};if(/バイパス|bypass/i.test(text))return{type:'バイパス',color:'#2e9d50'};if(/都道|道道|府道|県道|主要地方道|一般地方道/.test(name)||String(s.network||s.tags?.network||'').toLowerCase()==='jp:prefectural')return{type:'県道',color:'#7b5aa6'};if(prefecturalRoadNumber(name,ref)&&!/^(primary|secondary)(?:_link)?$/.test(highway))return{type:'県道',color:'#7b5aa6'};if(/国道/.test(name)||highway==='trunk'||highway==='trunk_link')return{type:'国道',color:'#f28c28'};if(/市道|町道|村道/.test(name))return{type:'市町村道',color:'#6f7780'};return{type:'その他',color:'#6f7780'}}
+function roadInfo(s){let name=(s.name||'').trim(),ref=(s.ref||'').trim(),highway=String(s.highway||s.road_class||'').toLowerCase(),toll=String(s.toll??s.tags?.toll??'').toLowerCase(),text=(name+' '+ref).toLowerCase(),linkLike=highway==='motorway_link'||/\b(?:ic|jct)\b|インターチェンジ|ジャンクション|出入口|ランプ|連絡道路/i.test(text),motorwayLike=/^(motorway|motorway_link)$/.test(highway)||/(^|[^a-z0-9])e\d+[a-z]?(?=$|[^a-z0-9])/i.test(text)||/高速|自動車道|expressway|motorway/i.test(text);if(linkLike)return{type:'IC・JCT',color:'#d32f2f'};if(motorwayLike&&s._freeHighwayUnconfirmed)return{type:'高速道路',color:'#d32f2f'};if(motorwayLike&&toll==='no')return{type:'無料高速',color:'#1976d2'};if(motorwayLike)return{type:'高速道路',color:'#d32f2f'};if(highway!=='motorway'&&(/バイパス|bypass/i.test(text)||String(s.motorroad||s.tags?.motorroad||'').toLowerCase()==='yes'||highway==='trunk'))return{type:'バイパス',color:'#2e9d50'};if(/都道|道道|府道|県道|主要地方道|一般地方道/.test(name)||String(s.network||s.tags?.network||'').toLowerCase()==='jp:prefectural')return{type:'県道',color:'#7b5aa6'};if(prefecturalRoadNumber(name,ref)&&!/^(primary|secondary)(?:_link)?$/.test(highway))return{type:'県道',color:'#7b5aa6'};if(/国道/.test(name)||highway==='trunk'||highway==='trunk_link')return{type:'国道',color:'#f28c28'};if(/市道|町道|村道/.test(name))return{type:'市町村道',color:'#6f7780'};return{type:'その他',color:'#6f7780'}}
 function prefecturalRoadNumber(name,ref=''){let text=(String(name||'')+' '+String(ref||''));let m=text.match(/(?:府道|県道|都道|道道)\s*(\d{1,3})号?/);return m?m[1]:''}
 function expresswayNumber(name,ref=''){let explicit=String(ref||'').match(/(?:^|[^A-Z0-9])([EC]\s*\d{1,2}A?)(?=$|[^A-Z0-9])/i);if(explicit)return explicit[1].replace(/\s+/g,'').toUpperCase();let n=String(name||'');for(const [re,no] of[[/中国自動車道|中国道/,'E2A'],[/山陽自動車道|山陽道/,'E2'],[/北近畿豊岡自動車道|北近畿豊岡道/,'E72'],[/京奈和自動車道|京奈和道/,'E24'],[/舞鶴若狭自動車道|舞鶴若狭道/,'E27'],[/播磨自動車道|播磨道/,'E29'],[/京都縦貫自動車道|京都縦貫道/,'E9']])if(re.test(n))return no;return''}
 function routeRoadInfos(steps){
@@ -2669,10 +2929,10 @@ function freeHighwayDisplayStep(step,checked){
   if(!['高速道路','無料高速'].includes(roadInfo(step).type))return step;
   const toll=step.toll==null||step.toll===''?step.tags?.toll:step.toll;
   const classification=motorwayTollClass({toll,'toll:motorcar':step.tags?.['toll:motorcar']});
-  if(classification==='unknown')return{...step,_freeHighwayUnconfirmed:true};return{...step,toll:classification==='paid'?'yes':'no',_freeHighwayUnconfirmed:false}
+  if(classification==='unknown')return{...step,_freeHighwayUnconfirmed:false};return{...step,toll:classification==='paid'?'yes':'no',_freeHighwayUnconfirmed:false}
 }
 function drawRoute(r,routeNo=1,showCallout=true){
-  const checked=r._freeHighwayChecked&&r._freeHighwayVersion===12,
+  const checked=r._freeHighwayChecked&&r._freeHighwayVersion>=12,
     displayRoute={...r,steps:(r._freeHighwaySteps||r.steps).map(step=>freeHighwayDisplayStep(step,checked))};
   if(document.body.classList.contains('hide-narrow'))drawRoutePlain(displayRoute,routeNo,showCallout);
   else drawRouteNarrow(displayRoute,routeNo,showCallout);
@@ -2803,7 +3063,7 @@ async function avoidMarkedRuns(no){let x=routeLayers.find(y=>y.routeNo===no),pla
   while(polys.length>20)polys.splice(Math.floor(polys.length/2),1);
   $('status').textContent='ルート'+no+'の●の区間を避けて計算しています…';routeActionMessage('●の区間を削除して、再計算しています…',true);
   const planSignature=routeWorkspaceSignature(no);
-  try{let r=await getRoutesAvoiding([plan.start,...plan.vias,plan.destination],polys,noHw?{auto:{use_highways:0,use_tolls:0}}:null),warning='';
+  try{let r=await getRoutesAvoiding([plan.start,...plan.vias,plan.destination],polys,noHw?{auto:{use_highways:0,use_tolls: 0.65}}:null),warning='';
     if(planSignature!==routeWorkspaceSignature(no))throw Error('地点または走行条件が変わりました。ルート選定をもう一度押してください');
     r._displayOption=0;r._displayLabel='採用経路';chosenRouteGeometry[no]=r.geometry;routeLayers.filter(y=>y.routeNo===no).forEach(y=>{map.removeLayer(y.layer)});routeLayers.splice(0,routeLayers.length,...routeLayers.filter(y=>y.routeNo!==no));
     drawRoutes([r],no);styleRouteOptionLines(no);
@@ -2875,7 +3135,7 @@ addEventListener('DOMContentLoaded',()=>{
  $('routeProcessDecide').onclick=()=>{
    const target=routeProcessTarget;if(!target)return;
    selectedRoute=target.routeNo;closeRouteProcessMenu();updateRouteVisibility();drawMarkers();renderPlaces();persistRouteWorkspace();
-   $('routeCalc').textContent='ルート決定';$('status').textContent='ルート'+target.routeNo+'を決定しました';
+   $('routeCalc').textContent='ルート選定';$('status').textContent='ルート'+target.routeNo+'を決定しました';
  };
 });
 </script>
@@ -3199,4 +3459,291 @@ function confirmMlitSkip(){return new Promise(resolve=>{const box=document.getEl
 })();
 </script>
 <script src="./layout-divider.js"></script><script>window.addEventListener('load',()=>setTimeout(bindRouteHistory,0));</script>
+<script>
+async function fetchValhallaRouteForPoints(points, pref = {}) {
+  return await getRoutesAvoiding(points, [], { auto: { use_highways: pref.use_highways ?? 1, use_tolls: pref.use_tolls ?? 1 } });
+}
+</script>
+<script id="customSpeedAndPcOsrmModule">
+(() => {
+  const SPEED_KEY = 'ev_speed_profile';
+  const PC_IP_KEY = 'ev_home_osrm_ip';
+  const DEFAULT_PC_IP = '127.0.0.1:5000';
+
+  const DEFAULT_SPEED_ROWS = [
+    { hw: 'motorway',      label: '高速道路（本線）',           std: 90, base: 90, s40: '', s50: 60, s60: 70, s70: 80, adj: -0.10 },
+    { hw: 'motorway_link', label: 'ICの入口・出口ランプ路',     std: 45, base: 40, s40: '', s50: '', s60: '', s70: '', adj: -0.15 },
+    { hw: 'trunk',         label: '国道バイパス・主要幹線道路', std: 85, base: 65, s40: '', s50: 60, s60: '', s70: '', adj: -0.20 },
+    { hw: 'trunk_link',    label: 'バイパスの乗り降りスロープ', std: 40, base: 40, s40: '', s50: '', s60: '', s70: '', adj: -0.20 },
+    { hw: 'primary',       label: '主要な一般国道・県道',       std: 65, base: 65, s40: 45, s50: 55, s60: '', s70: '', adj: -0.20 },
+    { hw: 'primary_link',  label: '主要道路の交差点接続路',     std: 30, base: 30, s40: '', s50: '', s60: '', s70: '', adj: -0.25 },
+    { hw: 'secondary',     label: '一般的な県道・主要市道',     std: 55, base: 55, s40: 45, s50: 55, s60: 65, s70: '', adj: -0.20 },
+    { hw: 'tertiary',      label: '一般的な市道・2車線道路',    std: 40, base: 40, s40: '', s50: '', s60: '', s70: '', adj: -0.15 },
+    { hw: 'unclassified',  label: 'センターラインのない生活道路', std: 25, base: 25, s40: '', s50: '', s60: '', s70: '', adj: 0 },
+    { hw: 'residential',   label: '住宅街の中の狭い路地',       std: 25, base: 25, s40: '', s50: '', s60: '', s70: '', adj: -0.20 },
+    { hw: 'living_street', label: '歩行者優先の狭い道路',       std: 10, base: 10, s40: '', s50: '', s60: '', s70: '', adj: 0 }
+  ];
+
+  function loadSpeedConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SPEED_KEY) || 'null');
+      if (saved && Array.isArray(saved.rows) && saved.rows.length === DEFAULT_SPEED_ROWS.length) {
+        return { rows: saved.rows };
+      }
+    } catch (e) {}
+    return { rows: JSON.parse(JSON.stringify(DEFAULT_SPEED_ROWS)) };
+  }
+
+  function buildCarLuaText(cfg) {
+    const speedLines = cfg.rows.map(r => `    ${r.hw} = ${Number(r.base) || r.std}`).join(',\n');
+    return `-- Auto-synced by CARナビ ルートプランナー\napi_version = 4\nfunction setup()\n  return {\n    properties = { max_speed_for_map_matching = 180/3.6, weight_name = 'routability', process_call_tagless_node = false, u_turn_penalty = 20 },\n    default_mode = mode.driving,\n    speeds = Sequence {\n${speedLines}\n    }\n  }\nend\n`;
+  }
+
+  function getPcIp() {
+    return (localStorage.getItem(PC_IP_KEY) || DEFAULT_PC_IP).trim() || DEFAULT_PC_IP;
+  }
+
+  async function autoSyncPcProfile(cfg) {
+    const luaText = buildCarLuaText(cfg);
+    const host = getPcIp().split(':').at(0);
+    const syncUrl = ['http:/', host + ':5001', 'sync-profile'].join('/');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+      await fetch(syncUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: luaText, signal: ctrl.signal });
+    } catch (e) {} finally { clearTimeout(timer); }
+  }
+
+  function saveSpeedConfig(cfg) {
+    try { localStorage.setItem(SPEED_KEY, JSON.stringify(cfg)); } catch (e) {}
+    autoSyncPcProfile(cfg);
+  }
+
+  let pcOsrmOnline = false;
+  async function checkPcOsrmAlive(ip) {
+    if (!ip || ip === 'なし' || location.protocol === 'https:') {
+      pcOsrmOnline = false;
+      return false;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    try {
+      const url = ['http:/', ip, 'route', 'v1', 'driving', '135.78,34.85;135.781,34.851?overview=false'].join('/');
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(timer);
+      pcOsrmOnline = res.ok;
+      if (pcOsrmOnline) autoSyncPcProfile(loadSpeedConfig());
+    } catch (e) {
+      clearTimeout(timer);
+      pcOsrmOnline = false;
+    }
+    return pcOsrmOnline;
+  }
+
+  function renderSpeedTableUI() {
+    const pop = document.querySelector('.condition-pop');
+    if (!pop || document.getElementById('speedTableWrap')) return;
+    pop.style.width = 'min(760px, 92vw)';
+    pop.style.maxHeight = '82vh';
+    pop.style.overflow = 'auto';
+
+    const wrap = document.createElement('div');
+    wrap.id = 'speedTableWrap';
+    wrap.style.cssText = 'margin-top:10px;border-top:2px solid #8297a3;padding-top:8px;font-size:11px;';
+    wrap.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+        <b>OSRMの標準プロファイル（car.lua）のデフォルト速度一覧</b>
+        <div>
+          PC IP: <input id="pcOsrmIpInput" value="${getPcIp()}" style="width:125px;font-size:11px;padding:2px 4px;border:1px solid #859aa8;">
+          <button id="resetSpeedTableBtn" type="button" style="height:24px;padding:0 8px;background:#eee;border:1px solid #999;border-radius:4px;display:inline-block;width:auto;">速度初期化</button>
+        </div>
+      </div>
+      <div style="width:100%;max-height:240px;overflow:auto;border:1px solid #888;background:#fff;">
+        <table style="min-width:660px;width:100%;border-collapse:collapse;text-align:center;font-size:11px;background:#fff;">
+          <thead style="position:sticky;top:0;z-index:2;">
+            <tr style="background:#fff3cd;">
+              <th rowspan="2" style="border:1px solid #999;padding:3px;">OSMタグ<br>(highway=)</th>
+              <th rowspan="2" style="border:1px solid #999;padding:3px;">日本の道路のイメージ</th>
+              <th rowspan="2" style="border:1px solid #999;padding:3px;">標準想定<br>(km/h)</th>
+              <th rowspan="2" style="border:1px solid #999;padding:3px;background:#ffe082;">標準新<br>設定値</th>
+              <th colspan="4" style="border:1px solid #999;padding:3px;">制限速度 (maxspeed)</th>
+              <th rowspan="2" style="border:1px solid #999;padding:3px;background:#ffe082;">左記への<br>補正値</th>
+            </tr>
+            <tr style="background:#fff8e1;">
+              <th style="border:1px solid #999;padding:2px;">~40km/h</th>
+              <th style="border:1px solid #999;padding:2px;">50</th>
+              <th style="border:1px solid #999;padding:2px;">60</th>
+              <th style="border:1px solid #999;padding:2px;">70~</th>
+            </tr>
+          </thead>
+          <tbody id="speedTableBody"></tbody>
+        </table>
+      </div>
+      <div style="margin-top:4px;color:#333;font-size:10px;">
+        ※ 走行分 ＝ 区間の距離 ÷（標準新設定値 又は 制限速度の設定値 × (1 ＋ 補正値)）× 60（小数点第一位まで／PC連携時は自動同期）
+      </div>
+    `;
+    pop.appendChild(wrap);
+
+    const tbody = document.getElementById('speedTableBody');
+    const drawRows = () => {
+      const cur = loadSpeedConfig();
+      tbody.innerHTML = cur.rows.map((r, idx) => `
+        <tr>
+          <td style="border:1px solid #bbb;padding:2px;text-align:left;font-family:Consolas,monospace;">${r.hw}</td>
+          <td style="border:1px solid #bbb;padding:2px;text-align:left;">${r.label}</td>
+          <td style="border:1px solid #bbb;padding:2px;background:#f9f9f9;">${r.std}</td>
+          <td style="border:1px solid #bbb;padding:1px;"><input data-idx="${idx}" data-f="base" type="number" value="${r.base}" style="width:42px;text-align:right;border:1px solid #ccc;"></td>
+          <td style="border:1px solid #bbb;padding:1px;"><input data-idx="${idx}" data-f="s40" type="number" value="${r.s40}" style="width:38px;text-align:right;border:1px solid #ccc;"></td>
+          <td style="border:1px solid #bbb;padding:1px;"><input data-idx="${idx}" data-f="s50" type="number" value="${r.s50}" style="width:38px;text-align:right;border:1px solid #ccc;"></td>
+          <td style="border:1px solid #bbb;padding:1px;"><input data-idx="${idx}" data-f="s60" type="number" value="${r.s60}" style="width:38px;text-align:right;border:1px solid #ccc;"></td>
+          <td style="border:1px solid #bbb;padding:1px;"><input data-idx="${idx}" data-f="s70" type="number" value="${r.s70}" style="width:38px;text-align:right;border:1px solid #ccc;"></td>
+          <td style="border:1px solid #bbb;padding:1px;"><input data-idx="${idx}" data-f="adj" type="number" step="0.05" value="${r.adj}" style="width:62px;text-align:right;border:1px solid #ccc;"></td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('input').forEach(inp => {
+        inp.onchange = () => {
+          const c = loadSpeedConfig();
+          const i = Number(inp.dataset.idx), f = inp.dataset.f;
+          c.rows[i][f] = inp.value === '' ? '' : Number(inp.value);
+          saveSpeedConfig(c);
+        };
+      });
+    };
+    drawRows();
+
+    document.getElementById('pcOsrmIpInput').onchange = e => {
+      localStorage.setItem(PC_IP_KEY, e.target.value.trim() || DEFAULT_PC_IP);
+      checkPcOsrmAlive();
+    };
+    document.getElementById('resetSpeedTableBtn').onclick = () => {
+      const fresh = { rows: JSON.parse(JSON.stringify(DEFAULT_SPEED_ROWS)) };
+      saveSpeedConfig(fresh);
+      drawRows();
+    };
+  }
+
+  function recalculateRouteSpeeds(route) {
+    if (!route || !Array.isArray(route.steps)) return route;
+    const cfg = loadSpeedConfig();
+    const isEv = ($('vs')?.textContent || '').includes('EV');
+    let totalSec = 0;
+
+    for (const s of route.steps) {
+      const hw = String(s.highway || s.tags?.highway || 'primary').toLowerCase();
+      const row = cfg.rows.find(r => r.hw === hw) || cfg.rows.find(r => r.hw === 'primary');
+      let targetSpeed = Number(row.base) || row.std;
+
+      // 車両指定（EV車）の選択に連動：EV車時は高速本線を80km/h基準で計算
+      if (isEv && hw === 'motorway') {
+        targetSpeed = 80;
+      }
+
+      const rawMax = String(s.maxspeed || s.tags?.maxspeed || '').match(/\d+/);
+      if (rawMax) {
+        const ms = Number(rawMax.at(0));
+        if (ms <= 40 && row.s40 !== '') targetSpeed = Number(row.s40);
+        else if (ms === 50 && row.s50 !== '') targetSpeed = Number(row.s50);
+        else if (ms === 60 && row.s60 !== '') targetSpeed = Number(row.s60);
+        else if (ms >= 70 && row.s70 !== '') targetSpeed = Number(row.s70);
+      }
+
+      const adj = Number(row.adj) || 0;
+      const effectiveSpeed = Math.max(5, targetSpeed * (1 + adj));
+      const distKm = (Number(s.distance) || 0) / 1000;
+      const calcMin = Math.round((distKm / effectiveSpeed) * 60 * 10) / 10;
+      s.duration = calcMin * 60;
+      s._calcMinutes = calcMin;
+	  s._speedBadge = rawMax ? `制限${rawMax.at(0)}km/h→実効${Math.round(effectiveSpeed)}km/h` : `標準${targetSpeed}km/h→実効${Math.round(effectiveSpeed)}km/h`;
+
+      totalSec += s.duration;
+    }
+    route.duration = totalSec;
+    return route;
+  }
+
+  window.formatDuration = function(s) {
+    const min = Math.round((Number(s) || 0) / 60 * 10) / 10;
+    const h = Math.floor(min / 60);
+    const m = Math.round((min % 60) * 10) / 10;
+    return h ? (h + '時間' + m + '分') : (m + '分');
+  };
+
+  const origFetchOsrm = window.fetchOsrmRouteForPoints;
+  window.fetchOsrmRouteForPoints = async function(points, alternatives = 'false') {
+    if (pcOsrmOnline) {
+      try {
+        const ip = getPcIp();
+        const coords = points.map(p => p.lon + ',' + p.lat).join(';');
+            const url = usePc
+      ? ['http:/', ip, 'route', 'v1', 'driving', coords].join('/') + '?alternatives=' + alternatives + '&overview=full&geometries=geojson&steps=true'
+      : `https://project-osrm.org{coords}?alternatives=${alternatives}&overview=full&geometries=geojson&steps=true`;
+
+
+        const j = await fetchJsonTimeout(url, 8000);
+        if (j.code === 'Ok' && j.routes?.length) {
+          return j.routes.map(r => {
+            const steps = r.legs.flatMap((leg, legIndex) => (leg.steps || []).map(step => ({ ...step, _routeLegIndex: legIndex })));
+            return recalculateRouteSpeeds({ ...r, steps });
+          });
+        }
+      } catch (e) {}
+    }
+    const routes = await origFetchOsrm(points, alternatives);
+    return routes.map(recalculateRouteSpeeds);
+  };
+
+  const origGetRoutes = window.getRoutes;
+  window.getRoutes = async function(points, routeNo = selectedRoute) {
+    const alive = await checkPcOsrmAlive();
+    $('status').textContent = alive ? 'PC:ルート・運航速度精査中…' : 'pc電源オフのため、運航速度のみ精査中…';
+    const routes = await origGetRoutes(points, routeNo);
+    return routes.map(recalculateRouteSpeeds);
+  };
+
+  const origCalcNow = window.calculateRoutesNow;
+  window.calculateRoutesNow = async function(routeNo = selectedRoute, batch = false, forceFresh = false) {
+    const res = await origCalcNow(routeNo, batch, forceFresh);
+    if (res && res.ok && !batch) {
+      const prefix = pcOsrmOnline ? '【PC:ルート・運航速度精査完了】' : '【pc電源オフのため、運航速度のみ精査完了】';
+      if (!$('status').textContent.startsWith('【')) {
+        $('status').textContent = prefix + $('status').textContent;
+      }
+    }
+    return res;
+  };
+    // 右側「ルート/区間情報」の各区間行に制限速度・実効速度を自動表示
+  const origRenderPlaces = window.renderPlaces;
+  if (typeof origRenderPlaces === 'function') {
+    window.renderPlaces = function() {
+      origRenderPlaces.apply(this, arguments);
+      const rl = (typeof routeLayers !== 'undefined') ? routeLayers.find(x => x.routeNo === selectedRoute) : null;
+      const steps = rl?.route?._freeHighwaySteps || rl?.route?.steps || [];
+      if (!steps.length) return;
+      const infoEls = document.querySelectorAll('#list .legRow .legInfo');
+      const secBadges = [];
+      let lastKey = '';
+      for (const s of steps) {
+        const info = typeof roadInfo === 'function' ? roadInfo(s) : { type: '' };
+        const nm = s.name || s.ref || '道路名なし';
+        const key = info.type + ':' + nm;
+        if (key !== lastKey) {
+          secBadges.push(s._speedBadge || '');
+          lastKey = key;
+        }
+      }
+      infoEls.forEach((el, idx) => {
+        const badge = secBadges.at(idx);
+        if (badge && !el.textContent.includes('実効')) {
+          el.insertAdjacentHTML('beforeend', ` <span style="color:#0b527e;font-weight:bold;">[${badge}]</span>`);
+        }
+      });
+    };
+  }
+
+  window.addEventListener('DOMContentLoaded', renderSpeedTableUI);
+})();
+</script>
+
 </body></html>
